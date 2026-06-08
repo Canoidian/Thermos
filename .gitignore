@@ -1,0 +1,29 @@
+# Build artifacts
+*.o
+*.dmg
+Thermos.app/
+Thermos.icns
+dmg_source/
+ThermosBridge.o
+
+# DMG background intermediates
+bg_1x.png
+bg_2x.png
+dmg_background.png
+dmg_background_600x400.png
+dmg_background_final.png
+dmg_background_hidpi.tiff
+dmg_bg_programmatic.png
+bg_square.png
+
+# macOS
+.DS_Store
+*.swp
+*~
+
+# Xcode (if ever used)
+*.xcodeproj/
+*.xcworkspace/
+build/
+DerivedData/
+Thermos_old.app/
