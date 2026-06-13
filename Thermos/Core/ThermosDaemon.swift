@@ -174,8 +174,8 @@ public class ThermosDaemon: ObservableObject {
                 let error       = currentBatteryTemp - targetTemperature
                 let rawFactor   = max(0, min(1, error / 5.0))
                 let speedFactor = 0.5 + (0.5 * rawFactor)
-                let rpm         = minFanSpeed + (maxFanSpeed - minFanSpeed) * speedFactor
-                setHardwareFanSpeed(Int(rpm))
+                let rpm         = Int(minFanSpeed + (maxFanSpeed - minFanSpeed) * speedFactor)
+                setHardwareFanSpeed(rpm)
                 currentMode = "🛡 Protected"
                 return
             }
@@ -189,8 +189,8 @@ public class ThermosDaemon: ObservableObject {
         // Manual Override
         if manualOverride {
             let factor = manualFanSpeedPercent / 100.0
-            let rpm    = minFanSpeed + (maxFanSpeed - minFanSpeed) * factor
-            setHardwareFanSpeed(Int(rpm))
+            let rpm    = Int(minFanSpeed + (maxFanSpeed - minFanSpeed) * factor)
+            setHardwareFanSpeed(rpm)
             currentMode = "⚙️ Manual"
             return
         }
