@@ -27,7 +27,28 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         smcController = SMCController()
         daemon = ThermosDaemon(smc: smcController)
         daemon.start()
-        
+
+        // First-launch helper setup, or reconnect to existing daemon
+        let defaults = UserDefaults.standard
+        if !defaults.bool(forKey: "helperInstalled") {
+            PrivilegedFanControl.shared.requestPermission(for: "") { granted in
+                if granted {
+                    UserDefaults.standard.set(true, forKey: "helperInstalled")
+                    self.daemon.evaluateState()
+                }
+            }
+        } else {
+            // Daemon was already installed — reconnect silently
+            if !PrivilegedFanControl.shared.checkExistingConnection() {
+                // Helper not responding (e.g. after kernel restart) — reinstall
+                PrivilegedFanControl.shared.requestPermission(for: "") { granted in
+                    if granted { self.daemon.evaluateState() }
+                }
+            } else {
+                self.daemon.evaluateState()
+            }
+        }
+
         // Initialize UI components
         statusBarController = StatusBarController(daemon: daemon)
     }

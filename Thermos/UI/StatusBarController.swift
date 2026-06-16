@@ -23,15 +23,6 @@ class StatusBarController {
         setupStatusBarButton()
         observeDaemon()
         setupEventMonitor()
-
-        // Automatically request secure helper installation on startup if not yet authorized
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-            PrivilegedFanControl.shared.requestPermission(for: "") { granted in
-                if granted {
-                    daemon.evaluateState()
-                }
-            }
-        }
     }
 
     deinit {
@@ -118,43 +109,6 @@ class StatusBarController {
                 alert.runModal()
             }
         }
-    }
-
-    // MARK: - Privacy & Security Prompt
-
-    private func showPrivacyPromptIfNeeded() {
-        let defaults = UserDefaults.standard
-        guard !defaults.bool(forKey: "privacyPromptDismissedPermanently") else { return }
-
-        let alert = NSAlert()
-        alert.messageText = "Thermos Needs a Permission to Control Your Fans"
-        alert.informativeText = """
-            To override macOS's default fan speed, Thermos runs a small helper tool \
-            with administrator privileges. 
-
-            macOS may block this. If fan control does not work, go to:
-            System Settings → Privacy & Security → App Management
-            and enable the toggle for Thermos.
-
-            Without this permission, temperature monitoring will still work but \
-            fan speed control will be unavailable.
-            """
-        alert.alertStyle = .informational
-        alert.icon = NSImage(systemSymbolName: "fan.fill",
-                             accessibilityDescription: nil)
-
-        alert.addButton(withTitle: "Open Privacy & Security")
-        alert.addButton(withTitle: "OK")
-
-        let response = alert.runModal()
-        if response == .alertFirstButtonReturn {
-            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security") {
-                NSWorkspace.shared.open(url)
-            }
-        }
-        
-        // We only show it once by default now since we removed "Never Ask Again"
-        defaults.set(true, forKey: "privacyPromptDismissedPermanently")
     }
 
     // MARK: - Live Status Bar Updates

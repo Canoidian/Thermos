@@ -46,9 +46,18 @@ public class ThermosDaemon: ObservableObject {
             evaluateState()
         }
     }
-    @Published public var targetTemperature: Float = 35.0 {
-        didSet { evaluateState() }
+    @Published public var targetTemperature: Float = UserDefaults.standard.float(forKey: "targetTemperature") == 0
+        ? 35.0
+        : UserDefaults.standard.float(forKey: "targetTemperature") {
+        didSet {
+            UserDefaults.standard.set(targetTemperature, forKey: "targetTemperature")
+            evaluateState()
+        }
     }
+
+    // PD controller state for Battery Protect Mode
+    private var previousBatteryTemp: Float = 0.0
+    private var lastPollTime: Date = Date()
 
     // Guard flags to prevent recursive didSet cycles during mutual exclusion
     private var settingBatteryProtectMode = false
@@ -140,6 +149,8 @@ public class ThermosDaemon: ObservableObject {
         let speed = smc.getFanActualSpeed(fanIndex: 0) ?? 0.0
 
         DispatchQueue.main.async {
+            self.previousBatteryTemp = self.currentBatteryTemp  // capture before overwrite
+            self.lastPollTime = Date()
             self.currentBatteryTemp = bTemp
             self.currentCPUTemp     = cTemp
             self.currentFanSpeed    = speed
@@ -171,9 +182,20 @@ public class ThermosDaemon: ObservableObject {
             else if currentBatteryTemp <= deactivationThreshold { isProtectionActive = false }
 
             if isProtectionActive {
-                let error       = currentBatteryTemp - targetTemperature
-                let rawFactor   = max(0, min(1, error / 5.0))
-                let speedFactor = 0.5 + (0.5 * rawFactor)
+                let now = Date()
+                let dt = Float(now.timeIntervalSince(lastPollTime))
+                let safeDt = dt > 0 ? dt : 3.0
+
+                let error = currentBatteryTemp - targetTemperature
+                let dTempDt = (currentBatteryTemp - previousBatteryTemp) / safeDt
+
+                let pTerm = max(0, min(1, error / 5.0))
+                let dTerm = max(-0.3, min(0.3, dTempDt / 0.5))
+
+                // CPU temp influence: pre-emptively boost when CPU is hot
+                let cpuBoost: Float = currentCPUTemp > 75 ? 0.15 : 0.0
+
+                let speedFactor = max(0.3, min(1.0, 0.5 + 0.5 * (pTerm + dTerm) + cpuBoost))
                 let rpm         = Int(minFanSpeed + (maxFanSpeed - minFanSpeed) * speedFactor)
                 setHardwareFanSpeed(rpm)
                 currentMode = "🛡 Protected"

@@ -1,16 +1,15 @@
 import AppKit
 import CoreGraphics
+import CoreText
 
-// Canvas: 1200x800 (2x retina for a 600x400 logical window)
 let W: CGFloat = 1200
 let H: CGFloat = 800
 
-// Icon positions in LOGICAL (600x400) space → scale by 2 for pixel space
-// Icons at logical (150, 200) and (450, 200), icon size 100pt
-// In 2x pixel space: centers at (300, 400) and (900, 400)
-let leftCenterX:  CGFloat = 300
-let rightCenterX: CGFloat = 900
-let iconCenterY:  CGFloat = 380   // slightly above mid to leave room for label
+// Icon positions in pixel space (2x of logical)
+let leftIconX:  CGFloat = 300   // Thermos.app center
+let rightIconX: CGFloat = 900   // Applications folder center
+let iconY:      CGFloat = 370   // vertical center of icons
+let iconR:      CGFloat = 80    // glow radius around icon (logical); glow drawn at 160px
 
 let colorspace = CGColorSpaceCreateDeviceRGB()
 let ctx = CGContext(
@@ -25,86 +24,141 @@ ctx.translateBy(x: 0, y: H)
 ctx.scaleBy(x: 1, y: -1)
 
 // --- Background fill ---
-let bgColor = CGColor(red: 0.118, green: 0.133, blue: 0.157, alpha: 1.0) // #1e2228
-ctx.setFillColor(bgColor)
+ctx.setFillColor(CGColor(red: 0.118, green: 0.133, blue: 0.157, alpha: 1.0)) // #1e2228
 ctx.fill(CGRect(x: 0, y: 0, width: W, height: H))
 
-// --- Subtle radial glow spots under each icon ---
-let glowColors = [
-    CGColor(red: 0.0, green: 0.75, blue: 0.9, alpha: 0.07),
-    CGColor(red: 0.0, green: 0.0, blue: 0.0, alpha: 0.0)
-]
-let glowLocations: [CGFloat] = [0, 1]
+// --- Subtle topo / wave lines ---
+// Smooth sinusoidal waves, not pseudo-random. Stroke is white at very low alpha.
+ctx.setStrokeColor(CGColor(red: 1, green: 1, blue: 1, alpha: 0.035))
+ctx.setLineWidth(1.0)
 
-for cx in [leftCenterX, rightCenterX] {
-    if let gradient = CGGradient(colorsSpace: colorspace,
-                                 colors: glowColors as CFArray,
+let waveSpacing: CGFloat = 60
+var lineY: CGFloat = 0
+while lineY <= H + waveSpacing {
+    ctx.beginPath()
+    let startX: CGFloat = 0
+    ctx.move(to: CGPoint(x: startX, y: lineY))
+
+    // Walk across the canvas plotting points at small steps
+    let step: CGFloat = 6
+    var x: CGFloat = step
+    while x <= W {
+        // Two overlapping sine waves at different frequencies for a gentle topo feel
+        let wave = 8.0 * sin(x * 0.012 + lineY * 0.04)
+                 + 4.0 * sin(x * 0.025 - lineY * 0.02)
+        ctx.addLine(to: CGPoint(x: x, y: lineY + wave))
+        x += step
+    }
+    ctx.strokePath()
+    lineY += waveSpacing
+}
+
+// --- Radial glow spots under each icon ---
+// Center: cyan at alpha 0.12; edge: transparent. Radius: 160px.
+let glowCenterColor = CGColor(red: 0.0, green: 0.85, blue: 1.0, alpha: 0.12)
+let glowEdgeColor   = CGColor(red: 0.0, green: 0.85, blue: 1.0, alpha: 0.0)
+let glowLocations: [CGFloat] = [0.0, 1.0]
+
+if let glowGradient = CGGradient(colorsSpace: colorspace,
+                                 colors: [glowCenterColor, glowEdgeColor] as CFArray,
                                  locations: glowLocations) {
+    for cx in [leftIconX, rightIconX] {
+        let center = CGPoint(x: cx, y: iconY)
         ctx.drawRadialGradient(
-            gradient,
-            startCenter: CGPoint(x: cx, y: iconCenterY),
+            glowGradient,
+            startCenter: center,
             startRadius: 0,
-            endCenter: CGPoint(x: cx, y: iconCenterY),
-            endRadius: 220,
+            endCenter: center,
+            endRadius: 160,
             options: []
         )
     }
 }
 
-// --- Subtle topo lines ---
-ctx.setStrokeColor(CGColor(red: 1, green: 1, blue: 1, alpha: 0.04))
-ctx.setLineWidth(1.2)
-for i in stride(from: 0, through: Int(H) + 200, by: 55) {
-    let y = CGFloat(i)
-    ctx.beginPath()
-    ctx.move(to: CGPoint(x: 0, y: y))
-    var x: CGFloat = 0
-    while x < W {
-        let cp1 = CGPoint(x: x + 80, y: y - 30 + CGFloat((i * 7 + Int(x)) % 50))
-        let cp2 = CGPoint(x: x + 120, y: y + 20 + CGFloat((i * 3 + Int(x)) % 40))
-        let end = CGPoint(x: x + 200, y: y + CGFloat((i + Int(x)) % 20 - 10))
-        ctx.addCurve(to: end, control1: cp1, control2: cp2)
-        x += 200
-    }
-    ctx.strokePath()
-}
-
 // --- Arrow ---
-// Arrow spans from x=490 to x=710, centered vertically at iconCenterY
-let arrowY = iconCenterY
-let arrowLeft:  CGFloat = 490
-let arrowRight: CGFloat = 710
-let stemH:  CGFloat = 22   // half-height of stem
-let headW:  CGFloat = 90   // horizontal length of arrowhead
-let headH:  CGFloat = 72   // half-height of arrowhead tip
+// Spans pixel x = 470 to x = 730, centered at y = iconY.
+// Stem: ±18px. Arrowhead: last 70px wide, ±55px tall.
+let arrowLeft:  CGFloat = 470
+let arrowRight: CGFloat = 730
+let stemH:      CGFloat = 18    // half-height of stem
+let headW:      CGFloat = 70    // horizontal length of arrowhead section
+let headH:      CGFloat = 55    // half-height of arrowhead tip
 
 let arrowPath = CGMutablePath()
-arrowPath.move(to: CGPoint(x: arrowLeft, y: arrowY - stemH))
-arrowPath.addLine(to: CGPoint(x: arrowRight - headW, y: arrowY - stemH))
-arrowPath.addLine(to: CGPoint(x: arrowRight - headW, y: arrowY - headH))
-arrowPath.addLine(to: CGPoint(x: arrowRight, y: arrowY))
-arrowPath.addLine(to: CGPoint(x: arrowRight - headW, y: arrowY + headH))
-arrowPath.addLine(to: CGPoint(x: arrowRight - headW, y: arrowY + stemH))
-arrowPath.addLine(to: CGPoint(x: arrowLeft, y: arrowY + stemH))
+arrowPath.move(to:    CGPoint(x: arrowLeft,           y: iconY - stemH))
+arrowPath.addLine(to: CGPoint(x: arrowRight - headW,  y: iconY - stemH))
+arrowPath.addLine(to: CGPoint(x: arrowRight - headW,  y: iconY - headH))
+arrowPath.addLine(to: CGPoint(x: arrowRight,          y: iconY))
+arrowPath.addLine(to: CGPoint(x: arrowRight - headW,  y: iconY + headH))
+arrowPath.addLine(to: CGPoint(x: arrowRight - headW,  y: iconY + stemH))
+arrowPath.addLine(to: CGPoint(x: arrowLeft,           y: iconY + stemH))
 arrowPath.closeSubpath()
 
-// Glow pass (wider, softer)
-ctx.setShadow(offset: CGSize(width: 0, height: 0), blur: 28,
-              color: CGColor(red: 0.0, green: 0.9, blue: 1.0, alpha: 0.9))
-ctx.setFillColor(CGColor(red: 0.0, green: 0.85, blue: 1.0, alpha: 1.0))
-ctx.addPath(arrowPath)
-ctx.fillPath()
-
-// Solid fill pass (crisp)
-ctx.setShadow(offset: .zero, blur: 0, color: nil)
+// Glow pass: shadow / blur gives the cyan glow halo
+ctx.saveGState()
+ctx.setShadow(offset: CGSize(width: 0, height: 0), blur: 22,
+              color: CGColor(red: 0.0, green: 0.88, blue: 1.0, alpha: 0.85))
 ctx.setFillColor(CGColor(red: 0.12, green: 0.88, blue: 1.0, alpha: 1.0))
 ctx.addPath(arrowPath)
 ctx.fillPath()
+ctx.restoreGState()
+
+// Solid pass: crisp arrow on top, no shadow
+ctx.saveGState()
+ctx.setFillColor(CGColor(red: 0.12, green: 0.88, blue: 1.0, alpha: 1.0))
+ctx.addPath(arrowPath)
+ctx.fillPath()
+ctx.restoreGState()
+
+// --- Instruction text ---
+// "Drag Thermos to your Applications folder"
+// Pixel position: horizontally centered, 620px from top of the canvas.
+//
+// The context has a flip transform (origin top-left, y grows down), which also
+// flips text glyphs upside-down. Fix this by setting a flipped text matrix so
+// glyphs render right-side up, then draw at y=620 directly in our flipped space.
+
+let text = "Drag Thermos to your Applications folder" as CFString
+
+// Font at 26pt (2x of 13pt logical)
+let font = CTFontCreateWithName("HelveticaNeue" as CFString, 26, nil)
+
+// White at 0.45 alpha
+let textColor = CGColor(red: 1, green: 1, blue: 1, alpha: 0.45)
+
+let attributes: [CFString: Any] = [
+    kCTFontAttributeName:            font,
+    kCTForegroundColorAttributeName: textColor
+]
+
+let attrString = CFAttributedStringCreate(nil, text, attributes as CFDictionary)!
+let line = CTLineCreateWithAttributedString(attrString)
+
+// Measure the line so we can center it
+let lineBounds = CTLineGetBoundsWithOptions(line, [])
+let textWidth = lineBounds.width
+
+// Horizontal center; 620px from top (in our flipped coordinate space)
+let textX = (W - textWidth) / 2
+let textY: CGFloat = 620   // pixels from top
+
+// Un-flip the text matrix so glyphs are upright in the flipped context.
+// CGAffineTransform.identity would mirror glyphs; scale y by -1 to correct.
+ctx.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+
+// CTLineDraw places the baseline at textPosition.
+// Center the text block visually around textY:
+//   total cap height ≈ ascent + descent; center at textY.
+let ascent  = CTFontGetAscent(font)
+let descent = CTFontGetDescent(font)
+let lineHeight = ascent + descent
+ctx.textPosition = CGPoint(x: textX, y: textY + (lineHeight / 2) - descent)
+CTLineDraw(line, ctx)
 
 // --- Render and save ---
 let cgImage = ctx.makeImage()!
 let bitmapRep = NSBitmapImageRep(cgImage: cgImage)
-bitmapRep.size = NSSize(width: W / 2, height: H / 2)   // signal @2x logical size
+bitmapRep.size = NSSize(width: W / 2, height: H / 2)  // signal @2x logical size
 let pngData = bitmapRep.representation(using: .png, properties: [:])!
 try! pngData.write(to: URL(fileURLWithPath: "dmg_bg_programmatic.png"))
 print("Written: dmg_bg_programmatic.png (\(Int(W))x\(Int(H)))")
